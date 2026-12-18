@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Class Execution Report</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+/* Layout idea: navy report masthead with meta strip, sticky filter bar, then Overview → Distribution → Detail sections on a cool-grey canvas. */
+:root{
+  color-scheme:light;
+  --navy:#0f2a4a; --navy-2:#173a63; --ink:#16202e;
+  --bg:#f3f5f8; --surface:#ffffff; --surface-2:#f6f8fb; --border:#e1e6ed; --border-strong:#c6cfdb;
+  --text:#16202e; --text-2:#46546a; --text-3:#7b879a;
+  --accent:#1d5fae; --accent-soft:#e8f0fa;
+  --grid:#edf0f4;
+  --st-complete:#1e9e5a; --st-progress:#e0a526; --st-incomplete:#e07a3f; --st-notconducted:#c93a3a; --st-ni:#8a94a6; --st-other:#b8c0cc;
+  --good-text:#14713f; --warn-text:#9a5b00; --bad-text:#a92b2b;
+  --f-display:"IBM Plex Sans Condensed","IBM Plex Sans",system-ui,sans-serif;
+  --f-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+  --radius:10px;
+  --shadow:0 1px 2px rgba(15,42,74,.06),0 1px 3px rgba(15,42,74,.05);
+}
+*{box-sizing:border-box}
+html,body{background:var(--bg)}
+body{margin:0;color:var(--text);font:14px/1.5 var(--f-body);-webkit-font-smoothing:antialiased}
+.num,.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+h1,h2,h3{text-wrap:balance}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* Masthead */
+header.top{background:var(--navy);color:#fff;padding:22px 32px 0}
+.mast{max-width:1500px;margin:0 auto;display:flex;flex-wrap:wrap;gap:18px;align-items:flex-end;justify-content:space-between}
+.brand{display:flex;gap:14px;align-items:center}
+.brand-mark{border:0;cursor:pointer;text-decoration:none;width:42px;height:42px;border-radius:8px;background:linear-gradient(135deg,#2c77cf,#1d5fae);display:grid;place-items:center;font:600 15px/1 var(--f-display);letter-spacing:.04em;color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
+.eyebrow{font:600 11px/1.2 var(--f-body);letter-spacing:.12em;text-transform:uppercase;color:#9fb6d3}
+header.top h1{margin:3px 0 0;font:600 26px/1.15 var(--f-display);letter-spacing:-.005em;color:#fff}
+.meta{max-width:1500px;margin:18px auto 0;display:flex;flex-wrap:wrap;border-top:1px solid rgba(255,255,255,.12)}
+.meta > div{padding:10px 22px 12px 0;margin-right:22px;border-right:1px solid rgba(255,255,255,.12)}
+.meta > div:last-child{border-right:0}
+.meta dt{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:#8ea6c6;margin:0}
+.meta dd{margin:2px 0 0;font-size:13px;font-weight:500;color:#fff}
+header.top .btn{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.25);color:#fff}
+header.top .btn:hover{background:rgba(255,255,255,.16)}
+header.top .btn.primary{background:#fff;border-color:#fff;color:var(--navy)}
+header.top .btn.primary:hover{background:#e8eef7}
+header.top .btn:disabled{opacity:.45}
+
+.btn{appearance:none;border:1px solid var(--border-strong);background:var(--surface);color:var(--text);padding:7px 13px;border-radius:7px;font:inherit;font-size:13px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:7px;white-space:nowrap;transition:background .15s,border-color .15s}
+.btn:hover{background:var(--surface-2);border-color:var(--text-3)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.small{padding:4px 10px;font-size:12px}
+.btn:disabled{opacity:.5;cursor:default}
+a.btn{text-decoration:none}
+.btn svg{width:14px;height:14px;flex:none}
+.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+
+main{padding:22px 32px 40px;max-width:1564px;margin:0 auto}
+
+/* Section group labels */
+.sec-label{display:flex;align-items:center;gap:12px;margin:26px 0 12px;font:600 12px/1 var(--f-body);letter-spacing:.12em;text-transform:uppercase;color:var(--text-2)}
+.sec-label::after{content:"";flex:1;height:1px;background:var(--border-strong)}
+.sec-label .n{font-family:var(--f-mono);color:var(--accent);letter-spacing:0}
+
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:18px 20px;margin-bottom:16px;box-shadow:var(--shadow)}
+.card h2{font:600 15.5px/1.3 var(--f-body);margin:0 0 3px;color:var(--ink)}
+.card .hint{color:var(--text-3);font-size:12.5px;margin:0 0 12px;max-width:80ch}
+.card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--grid)}
+.card-head .hint{margin:0}
+
+/* Filters */
+.filters{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.97);backdrop-filter:blur(6px);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;margin-bottom:6px;box-shadow:0 4px 14px rgba(15,42,74,.07)}
+.frow{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
+.f{display:flex;flex-direction:column;gap:5px;min-width:150px;flex:1 1 160px;max-width:260px}
+.f.date{max-width:150px;min-width:130px}
+.f > label{font-size:10.5px;font-weight:600;color:var(--text-3);text-transform:uppercase;letter-spacing:.08em}
+.f input[type=date]{border:1px solid var(--border-strong);background:var(--surface);color:var(--text);border-radius:7px;padding:6px 8px;font:inherit;font-size:13px}
+.ms{position:relative}
+.ms-btn{width:100%;text-align:left;border:1px solid var(--border-strong);background:var(--surface);color:var(--text);border-radius:7px;padding:7px 28px 7px 10px;font:inherit;font-size:13px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative}
+.ms-btn:hover{border-color:var(--text-3)}
+.ms-btn::after{content:"";position:absolute;right:11px;top:50%;width:6px;height:6px;border-right:1.5px solid var(--text-2);border-bottom:1.5px solid var(--text-2);transform:translateY(-70%) rotate(45deg)}
+.ms-btn.active{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:500}
+.ms-pop{position:absolute;top:calc(100% + 4px);left:0;min-width:300px;max-width:420px;background:var(--surface);border:1px solid var(--border-strong);border-radius:10px;box-shadow:0 14px 34px rgba(15,42,74,.18);z-index:50;display:none}
+.ms.open .ms-pop{display:block}
+.ms-pop .ms-search{padding:8px;border-bottom:1px solid var(--border)}
+.ms-pop .ms-search input{width:100%;border:1px solid var(--border-strong);background:var(--surface);color:var(--text);border-radius:6px;padding:6px 8px;font:inherit;font-size:13px}
+.ms-pop .ms-tools{display:flex;gap:6px;padding:6px 8px;border-bottom:1px solid var(--border)}
+.ms-list{max-height:300px;overflow:auto;padding:4px 0}
+.ms-item{display:flex;align-items:center;gap:8px;padding:5px 10px;cursor:pointer;font-size:13px}
+.ms-item:hover{background:var(--surface-2)}
+.ms-item .lbl{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ms-item .cnt{color:var(--text-3);font-size:12px}
+.ms-item.zero{opacity:.45}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;padding-top:10px;border-top:1px dashed var(--border)}
+.chip{background:var(--accent-soft);color:var(--text);border:1px solid #cfdcf0;border-radius:999px;padding:2px 4px 2px 10px;font-size:12px;display:inline-flex;align-items:center;gap:4px}
+.chip b{font-weight:600;color:var(--accent)}
+.chip button{border:0;background:transparent;color:var(--text-2);cursor:pointer;font-size:14px;line-height:1;padding:0 4px;border-radius:50%}
+.chip button:hover{color:var(--bad-text)}
+
+/* KPIs */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.kpi{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px 14px 18px;position:relative;overflow:hidden;box-shadow:var(--shadow)}
+.kpi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--kc,var(--navy))}
+.kpi.hero{background:var(--navy);border-color:var(--navy);color:#fff}
+.kpi.hero::before{background:var(--st-complete)}
+.kpi.hero .k,.kpi.hero .s{color:#a9bdd8}
+.kpi .k{font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--text-3);display:flex;align-items:center;gap:6px}
+.kpi .v{font:600 28px/1.1 var(--f-display);margin-top:8px;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.kpi .s{font-size:12px;color:var(--text-3);margin-top:4px}
+.kpi .meter{height:5px;border-radius:3px;background:var(--grid);margin-top:10px;overflow:hidden}
+.kpi.hero .meter{background:rgba(255,255,255,.14)}
+.kpi .meter i{display:block;height:100%;border-radius:3px;background:var(--kc,var(--st-complete))}
+.kpi.hero .meter i{background:var(--st-complete)}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block;flex:none}
+
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
+@media(max-width:1000px){.grid2{grid-template-columns:1fr}}
+.grid2 .card{margin-bottom:0}
+.chartbox{position:relative;width:100%}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12.5px;color:var(--text-2);background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:9px 14px;margin-bottom:12px;align-items:center}
+.legend::before{content:"Status key";font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--text-3);margin-right:4px}
+.legend span{display:inline-flex;align-items:center;gap:7px}
+.legend i{width:11px;height:11px;border-radius:3px;display:inline-block}
+select.sel{border:1px solid var(--border-strong);background:var(--surface);color:var(--text);border-radius:7px;padding:5px 8px;font:inherit;font-size:12.5px;cursor:pointer}
+.scrollchart{max-height:560px;overflow-y:auto;overflow-x:hidden}
+
+/* Tabs & tables */
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);margin-bottom:14px;flex-wrap:wrap}
+.tab{border:0;background:transparent;color:var(--text-2);font:inherit;font-size:13px;font-weight:500;padding:9px 14px;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;border-radius:6px 6px 0 0}
+.tab:hover{color:var(--text);background:var(--surface-2)}
+.tab.on{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
+.tblwrap{overflow:auto;max-height:620px;border:1px solid var(--border);border-radius:8px}
+table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}
+th,td{padding:8px 12px;border-bottom:1px solid var(--grid);text-align:left;white-space:nowrap}
+th{position:sticky;top:0;background:var(--navy-2);color:#fff;font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;cursor:pointer;user-select:none;z-index:1;border-bottom:0}
+th:hover{background:var(--navy)}
+th.r,td.r{text-align:right}
+th .arr{color:#9fb6d3;margin-left:4px}
+tbody tr:nth-child(even) td{background:#fafbfd}
+tbody tr:hover td{background:var(--accent-soft)}
+tr.grp td{background:#e9eef5 !important;font-weight:600;border-top:2px solid var(--navy-2);position:sticky;bottom:0}
+td.wrap{white-space:normal;min-width:220px}
+.pct{display:inline-flex;align-items:center;gap:8px;justify-content:flex-end;min-width:120px}
+.pct .bar{width:60px;height:6px;border-radius:3px;background:var(--grid);overflow:hidden}
+.pct .bar i{display:block;height:100%;border-radius:3px}
+.pct.good .num{color:var(--good-text)} .pct.good .bar i{background:var(--st-complete)}
+.pct.mid .num{color:var(--warn-text)}  .pct.mid .bar i{background:var(--st-progress)}
+.pct.low .num{color:var(--bad-text)}   .pct.low .bar i{background:var(--st-notconducted)}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;padding:2px 9px 2px 7px;border-radius:999px;background:color-mix(in srgb,var(--pc) 13%,#fff);color:color-mix(in srgb,var(--pc) 70%,#000);border:1px solid color-mix(in srgb,var(--pc) 30%,#fff)}
+.pill .dot{width:7px;height:7px;background:var(--pc)}
+.tbltools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.tbltools input[type=search]{border:1px solid var(--border-strong);background:var(--surface);color:var(--text);border-radius:7px;padding:7px 10px;font:inherit;font-size:13px;min-width:260px}
+.pager{display:flex;gap:8px;align-items:center;margin-top:12px;font-size:12px;color:var(--text-2)}
+.muted{color:var(--text-3)}
+.drop{border:2px dashed var(--border-strong);border-radius:var(--radius);padding:48px 24px;margin:24px auto;max-width:760px;text-align:center;color:var(--text-2);background:var(--surface);display:flex;flex-direction:column;align-items:center;gap:10px}
+.drop-icon{width:56px;height:56px;border-radius:12px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center}
+.drop-icon svg{width:30px;height:30px}
+.drop-title{margin:6px 0 0;font:600 20px/1.3 var(--f-display);color:var(--ink)}
+.drop-text{margin:0;max-width:56ch;font-size:13.5px}
+.drop-cols{margin:6px 0 0;max-width:62ch;font-size:12px;color:var(--text-3)}
+.drop.over{border-color:var(--accent);background:var(--accent-soft)}
+.err{color:var(--bad-text);font-size:13px;margin-top:8px}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--navy);color:#fff;padding:9px 16px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:100;box-shadow:0 8px 24px rgba(15,42,74,.25)}
+.toast.show{opacity:1}
+.cdr-tbl input.dctl{border:1px solid var(--border-strong);background:var(--surface);color:var(--text-2);border-radius:7px;padding:5px 8px;font:inherit;font-family:var(--f-mono);font-size:12.5px;cursor:pointer;min-width:140px}
+.cdr-tbl input.dctl:hover{border-color:var(--text-3)}
+.cdr-tbl input.dctl.set{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:500}
+tr.cdr-custom td:first-child{box-shadow:inset 3px 0 0 var(--accent);font-weight:600}
+.cdr-reset{margin-left:6px}
+.cdr-tbl td,.cdr-tbl th{padding:6px 10px}
+.empty{padding:40px;text-align:center;color:var(--text-3)}
+footer.foot{max-width:1500px;margin:0 auto;padding:16px 32px 32px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:12px;color:var(--text-3);border-top:1px solid var(--border)}
+.foot-col{display:flex;flex-direction:column;gap:2px}
+.foot-dev{align-self:center;color:var(--text-2)}
+.foot-dev b{color:var(--ink);font-weight:600}
+.foot-dev a{color:var(--accent);text-decoration:none}
+.foot-dev a:hover{text-decoration:underline}
+.foot-dev .sep{margin:0 8px;color:var(--text-3)}
+
+@media(max-width:640px){
+  header.top{padding:18px 16px 0} main{padding:16px} footer.foot{padding:14px 16px 24px}
+  .meta > div{padding-right:14px;margin-right:14px}
+  .f,.f.date{max-width:none}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* Print / PDF */
+@media print{
+  @page{size:A4 landscape;margin:10mm}
+  html,body{background:#fff}
+  header.top{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  header.top .actions,.filters .ms-pop,#resetBtn,#cdrClear,.tbltools input,select.sel,.pager,.tabs,.toast{display:none!important}
+  .filters{position:static;box-shadow:none}
+  .card,.kpi{box-shadow:none;break-inside:avoid}
+  .kpi,.legend i,.dot,th,.pill,.pct .bar i,.kpi::before{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .scrollchart,.tblwrap{max-height:none!important;overflow:visible!important}
+  main{padding:12px 0}
+}
+
+/* Upload panel (same as the Student Attendance Dashboard) */
+section#up{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px 20px;margin-bottom:16px;color:var(--text)}
+#up .tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0 10px}
+#up input[type=file]{font:inherit;font-size:13px;color:var(--text-2);padding:6px;border:1px dashed var(--border-strong);background:var(--surface-2);border-radius:7px;max-width:100%}
+#up input[type=file]::file-selector-button{font:600 13px var(--f-body);color:#fff;background:var(--accent);border:0;border-radius:6px;padding:7px 12px;margin-right:10px;cursor:pointer}
+#up label{color:var(--text-3);font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;display:inline-flex;align-items:center;gap:6px}
+#up input[type=date]{font-family:var(--f-mono);font-size:12.5px;border:1px solid var(--border-strong);background:var(--surface);color:var(--text);border-radius:7px;padding:6px 9px;text-transform:none;letter-spacing:0}
+#up input[type=date]:disabled{opacity:.55}
+.ab{font:500 12.5px/1.2 var(--f-body);color:var(--accent);background:var(--surface);border:1px solid #b9cde6;border-radius:7px;padding:5px 10px;cursor:pointer;white-space:nowrap;transition:background .15s,border-color .15s}
+.ab:hover{background:var(--accent-soft);border-color:var(--accent)}
+.ab:disabled{opacity:.5;cursor:default}
+#up.drag{outline:2px dashed var(--accent);outline-offset:-6px;background:var(--accent-soft)}
+#lmsg{margin:0;padding:8px 12px;border-radius:7px;background:var(--surface-2);border:1px solid var(--border);font-size:12px;color:var(--text-3)}
+#lmsg.err{color:var(--bad-text);font-weight:600;background:#fbeaea;border-color:#f0c9c9}
+body.nodata section#up{max-width:980px;margin:28px auto;padding:32px 36px;text-align:center}
+body.nodata #up .tools{justify-content:center}
+@media print{section#up{display:none!important}}
+
+/* After the first report: keep only the date bar of the upload panel */
+#up .uplbl{display:none}
+body.loaded #up .upintro,body.loaded #up input[type=file],body.loaded #lmsg{display:none!important}
+body.loaded section#up{padding:10px 16px}
+body.loaded #up .tools{margin:0}
+body.loaded #up .uplbl{display:inline-flex;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink);margin-right:6px}
+</style>
+</head>
+<body class="nodata">
+<header class="top">
+  <div class="mast">
+    <div class="brand">
+      <a class="brand-mark" id="brandHome" href="index.html" title="Home" aria-label="Home">CE</a>
+      <div>
+        <div class="eyebrow">Academic Operations-MIS Report</div>
+        <h1>Class Execution Dashboard</h1>
+      </div>
+    </div>
+    <div class="actions">
+      <a class="btn" id="homeBtn" href="index.html" title="Go to the home page (index.html)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 7.5 8 2.5l6 5M3.5 6.5V13.5h3.5v-4h2v4h3.5V6.5"/></svg>Home</a>
+      <button class="btn primary" id="upl" type="button"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 11V2M4.5 5.5 8 2l3.5 3.5M2.5 11v2.5h11V11"/></svg>Upload raw Excel</button>
+      <button class="btn" id="printBtn" disabled title="Print or save as PDF"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 6V2h8v4M4 12H2.5V6.5h11V12H12M4.5 9.5h7V14h-7z"/></svg>Print / PDF</button>
+    </div>
+  </div>
+  <dl class="meta" id="srcInfo">
+    <div><dt>Status</dt><dd>No data loaded</dd></div>
+  </dl>
+</header>
+
+<main>
+  <section class="panel" id="up"><span class="upintro">Upload Class Execution report of <b>RICE Education Report</b> portal to generate the dashboard</span><div class="tools"><span class="uplbl">Report period</span><input id="fileIn" type="file" accept=".xlsx,.xls,.csv" aria-label="Class execution report file"><label>From <input type="date" id="gFrom" aria-label="From date" disabled></label><label>To <input type="date" id="gTo" aria-label="To date" disabled></label><button class="ab" id="dlast" type="button" disabled>Latest day</button><button class="ab" id="dall" type="button" disabled>Full range</button></div><p id="lmsg">Click on Choose File to select the report (.xlsx, .xls or .csv) or drop it on this box. Later on select the From and To dates to build the report for that period.</p></section>
+
+  <div id="report" style="display:none">
+    <!-- FILTERS -->
+    <section class="filters" id="filters">
+      <div class="frow">
+        <div class="f"><label>Center</label><div class="ms" data-key="center"></div></div>
+        <div class="f"><label>Batch</label><div class="ms" data-key="batch"></div></div>
+        <div class="f"><label>Subject</label><div class="ms" data-key="subject"></div></div>
+        <div class="f"><label>Teacher</label><div class="ms" data-key="teacher"></div></div>
+        <div class="f"><label>Completion status</label><div class="ms" data-key="status"></div></div>
+        <div style="display:flex;gap:6px;padding-bottom:1px">
+          <button class="btn" id="resetBtn">Reset all</button>
+        </div>
+      </div>
+      <div class="chips" id="chips"></div>
+    </section>
+
+    <div class="sec-label"><span class="n">01</span>Executive summary</div>
+    <section class="kpis" id="kpis"></section>
+
+    <div class="sec-label"><span class="n">02</span>Data coverage</div>
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>Center-wise date range</h2>
+          <p class="hint" id="cdrHint"></p>
+        </div>
+        <button class="btn small" id="cdrClear">Clear center ranges</button>
+      </div>
+      <div class="tblwrap" style="max-height:360px">
+        <table class="cdr-tbl" id="cdrTbl"></table>
+      </div>
+    </section>
+
+    <div class="sec-label"><span class="n">03</span>Execution analysis</div>
+    <div class="legend" id="statusLegend"></div>
+
+    <section class="card">
+      <div class="card-head">
+        <div><h2>Center-wise classes by completion status</h2><p class="hint">Classes scheduled per center, split by status. Hover a bar for counts and completion %.</p></div>
+        <select class="sel" id="centerSort"><option value="total">Sort: most classes</option><option value="pct">Sort: lowest completion %</option><option value="name">Sort: name</option></select>
+      </div>
+      <div class="chartbox" id="cCenterBox"><canvas id="cCenter"></canvas></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div><h2>Batch-wise classes by completion status</h2><p class="hint" id="batchHint"></p></div>
+        <div class="actions">
+          <select class="sel" id="batchSort"><option value="total">Sort: most classes</option><option value="pct">Sort: lowest completion %</option><option value="pending">Sort: most not completed</option></select>
+          <select class="sel" id="batchTop"><option value="20">Top 20</option><option value="40">Top 40</option><option value="0">All</option></select>
+        </div>
+      </div>
+      <div class="scrollchart"><div class="chartbox" id="cBatchBox"><canvas id="cBatch"></canvas></div></div>
+    </section>
+
+    <div class="grid2">
+      <section class="card">
+        <div class="card-head">
+          <div><h2>Subject-wise</h2><p class="hint">Classes per subject by status.</p></div>
+          <select class="sel" id="subjSort"><option value="total">Most classes</option><option value="pct">Lowest completion %</option></select>
+        </div>
+        <div class="scrollchart"><div class="chartbox" id="cSubjBox"><canvas id="cSubj"></canvas></div></div>
+      </section>
+      <section class="card">
+        <div class="card-head">
+          <div><h2>Teacher-wise</h2><p class="hint" id="teachHint"></p></div>
+          <div class="actions">
+            <select class="sel" id="teachSort"><option value="total">Most classes</option><option value="pct">Lowest completion %</option><option value="pending">Most not completed</option></select>
+            <select class="sel" id="teachTop"><option value="20">Top 20</option><option value="40">Top 40</option><option value="0">All</option></select>
+          </div>
+        </div>
+        <div class="scrollchart"><div class="chartbox" id="cTeachBox"><canvas id="cTeach"></canvas></div></div>
+      </section>
+    </div>
+
+    <section class="card">
+      <div class="card-head"><div><h2>Day-wise class execution</h2><p class="hint">Classes per class date by status.</p></div></div>
+      <div class="chartbox" id="cDayBox" style="height:280px"><canvas id="cDay"></canvas></div>
+    </section>
+
+    <div class="sec-label"><span class="n">04</span>Detailed break-up</div>
+    <section class="card">
+      <div class="card-head"><div><h2>Detailed break-up</h2>
+      <p class="hint">Completion % = Complete ÷ all classes scheduled (including not conducted). Green ≥ 90%, amber 75–90%, red below 75%. Click a column header to sort.</p></div></div>
+      <div class="tabs" id="tabs">
+        <button class="tab on" data-t="center">Center</button>
+        <button class="tab" data-t="batch">Batch</button>
+        <button class="tab" data-t="subject">Subject</button>
+        <button class="tab" data-t="teacher">Teacher</button>
+        <button class="tab" data-t="tree">Center › Batch › Subject › Teacher</button>
+        <button class="tab" data-t="records">Class records</button>
+      </div>
+      <div class="tbltools">
+        <input type="search" id="tblSearch" placeholder="Search this table…">
+        <span class="muted" id="tblCount"></span>
+      </div>
+      <div class="tblwrap"><table id="tbl"></table></div>
+      <div class="pager" id="pager"></div>
+    </section>
+  </div>
+</main>
+<footer class="foot">
+  <div class="foot-col"><span id="footSrc">Class Execution Report</span><span id="footGen"></span></div>
+  <div class="foot-dev">Developed by: <b>Debasish Bhattacharyya</b><span class="sep">·</span>Contact: <a href="tel:+917044043297" class="num">70440 43297</a></div>
+</footer>
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+"use strict";
+/* ---------------- Status model ---------------- */
+const STATUS_DEF = {
+  "complete":     {label:"Complete",      v:"--st-complete",     ord:0},
+  "inprogress":   {label:"In Progress",   v:"--st-progress",     ord:1},
+  "incomplete":   {label:"Incomplete",    v:"--st-incomplete",   ord:2},
+  "notconducted": {label:"Not Conducted", v:"--st-notconducted", ord:3},
+  "ni":           {label:"NI",            v:"--st-ni",           ord:4}
+};
+function normStatus(s){
+  const raw = String(s==null?"":s).trim();
+  const k = raw.toLowerCase().replace(/[\s_\-]+/g,"");
+  if(STATUS_DEF[k]) return STATUS_DEF[k].label;
+  if(k==="completed") return "Complete";
+  if(k==="notcompleted") return "Incomplete";
+  if(!raw) return "(Blank)";
+  return raw;
+}
+let STATUSES = []; // ordered labels present in data
+function statusColor(lbl){
+  const css = getComputedStyle(document.documentElement);
+  for(const k in STATUS_DEF){ if(STATUS_DEF[k].label===lbl) return css.getPropertyValue(STATUS_DEF[k].v).trim(); }
+  return css.getPropertyValue("--st-other").trim();
+}
+function statusOrd(lbl){ for(const k in STATUS_DEF){ if(STATUS_DEF[k].label===lbl) return STATUS_DEF[k].ord; } return 10; }
+
+/* ---------------- State ---------------- */
+let ROWS = [];
+let META = {title:"", file:""};
+const FILTERS = {center:new Set(), batch:new Set(), subject:new Set(), teacher:new Set(), status:new Set()};
+const FILTER_LABEL = {center:"Center", batch:"Batch", subject:"Subject", teacher:"Teacher", status:"Status"};
+let gFrom="", gTo="";
+const centerRange = {}; // center -> {from,to}
+let FILTERED = [];
+const charts = {};
+
+/* ---------------- Helpers ---------------- */
+const $ = s=>document.querySelector(s);
+const esc = s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = n=>Number(n).toLocaleString("en-IN");
+const pctTxt = (a,b)=> b? (a/b*100).toFixed(1)+"%" : "–";
+const MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+function dLabel(iso){ if(!iso) return ""; const [y,m,d]=iso.split("-"); return `${d} ${MON[+m-1]} ${y}`; }
+function pad(n){return String(n).padStart(2,"0");}
+function toISO(v){
+  if(v==null||v==="") return "";
+  if(v instanceof Date && !isNaN(v)) return `${v.getFullYear()}-${pad(v.getMonth()+1)}-${pad(v.getDate())}`;
+  if(typeof v==="number"){ // Excel serial
+    const d = new Date((Math.floor(v+1e-6)-25569)*86400000); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth()+1)}-${pad(d.getUTCDate())}`;
+  }
+  const s=String(v).trim();
+  let m=s.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/); if(m) return `${m[1]}-${pad(m[2])}-${pad(m[3])}`;
+  m=s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/); if(m) return `${m[3]}-${pad(m[2])}-${pad(m[1])}`; // DD-MM-YYYY
+  m=s.match(/^(\d{1,2})[-\s]([A-Za-z]{3})[A-Za-z]*[-\s,]+(\d{4})/); if(m){const mi=MON.findIndex(x=>x.toLowerCase()===m[2].toLowerCase()); if(mi>=0) return `${m[3]}-${pad(mi+1)}-${pad(m[1])}`;}
+  const d=new Date(s); if(!isNaN(d)) return toISO(d);
+  return "";
+}
+function toast(msg){ const t=$("#toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove("show"),2600); }
+
+/* ---------------- Ingestion ---------------- */
+const COLMAP = [
+  ["center",   /^(branch|center|centre|center ?name|centre ?name)$/],
+  ["course",   /^(course|course ?name)$/],
+  ["date",     /^(class ?date|date)$/],
+  ["batch",    /^(batch|batch ?name|batch ?code)$/],
+  ["subject",  /^(subject|subject ?name)$/],
+  ["module",   /^module/],
+  ["classType",/^class ?type$/],
+  ["slot",     /^(slot|time ?slot)$/],
+  ["topic",    /^topic/],
+  ["teacher",  /^(teacher|teacher ?name|faculty)$/],
+  ["room",     /^(class ?room|room)$/],
+  ["status",   /^(completion ?status|status)$/],
+  ["attendance",/^atten/]
+];
+function buildRows(aoa){
+  // find header row
+  let h=-1;
+  for(let i=0;i<Math.min(aoa.length,15);i++){
+    const cells=(aoa[i]||[]).map(c=>String(c==null?"":c).trim().toLowerCase());
+    if(cells.some(c=>/^(branch|center|centre)/.test(c)) && cells.some(c=>/status/.test(c))){h=i;break;}
+  }
+  if(h<0) throw new Error("Could not find the header row (needs Branch/Center and Completion status columns).");
+  let title="";
+  for(let i=0;i<h;i++){ const c=(aoa[i]||[]).find(x=>x!=null&&String(x).trim()); if(c){title=String(c).trim();break;} }
+  const hdr=aoa[h].map(c=>String(c==null?"":c).trim().toLowerCase().replace(/\s+/g," "));
+  const idx={};
+  hdr.forEach((c,i)=>{ for(const [k,re] of COLMAP){ if(idx[k]==null && re.test(c)){ idx[k]=i; break; } } });
+  const need=["center","batch","subject","teacher","status","date"];
+  const miss=need.filter(k=>idx[k]==null);
+  if(miss.length) throw new Error("Missing column(s): "+miss.join(", "));
+  const rows=[];
+  for(let i=h+1;i<aoa.length;i++){
+    const r=aoa[i]; if(!r||!r.some(x=>x!=null&&String(x).trim()!=="")) continue;
+    const g=k=> idx[k]==null? "" : (r[idx[k]]==null? "" : String(r[idx[k]]).trim());
+    rows.push({
+      center:g("center")||"(Blank)", course:g("course"), date:toISO(r[idx.date]), batch:g("batch")||"(Blank)",
+      subject:g("subject")||"(Blank)", module:g("module"), slot:g("slot"), topic:g("topic"),
+      teacher:g("teacher")||"(Blank)", room:g("room"), status:normStatus(r[idx.status]), attendance:g("attendance")
+    });
+  }
+  if(!rows.length) throw new Error("No class rows found under the header.");
+  return {rows,title};
+}
+function loadData(rows,title,file){
+  ROWS=rows; META={title,file};
+  const st=new Set(rows.map(r=>r.status));
+  STATUSES=[...st].sort((a,b)=>statusOrd(a)-statusOrd(b)||a.localeCompare(b));
+  for(const k in FILTERS) FILTERS[k].clear();
+  for(const k in centerRange) delete centerRange[k];
+  const ds=rows.map(r=>r.date).filter(Boolean).sort();
+  gFrom=ds[0]||""; gTo=ds[ds.length-1]||"";
+  $("#gFrom").value=gFrom; $("#gTo").value=gTo;
+  $("#gFrom").min=$("#gTo").min=gFrom; $("#gFrom").max=$("#gTo").max=gTo;
+  const ds2=rows.map(r=>r.date).filter(Boolean).sort();
+  const now=new Date(), gen=`${pad(now.getDate())} ${MON[now.getMonth()]} ${now.getFullYear()}, ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  const centers=new Set(rows.map(r=>r.center)).size;
+  $("#srcInfo").innerHTML = `<div><dt>Reporting period</dt><dd class="num">${ds2.length?dLabel(ds2[0])+" – "+dLabel(ds2[ds2.length-1]):"–"}</dd></div>
+    <div><dt>Source file</dt><dd>${esc(file)}</dd></div>
+    <div><dt>Coverage</dt><dd><span class="num">${fmt(rows.length)}</span> classes · <span class="num">${centers}</span> centers</dd></div>
+    <div><dt>Generated</dt><dd class="num">${gen}</dd></div>`;
+  $("#footSrc").textContent=`Source: ${file}${title?" · "+title:""}`;
+  $("#footGen").textContent=`Generated ${gen}`;
+  document.body.classList.remove("nodata"); $("#report").style.display=""; ["#gFrom","#gTo","#dlast","#dall"].forEach(id=>$(id).disabled=false);
+  $("#printBtn").disabled=false;
+  renderLegend(); buildCdrTable(); refresh();
+}
+function readFile(file){
+  $("#lmsg").className=""; $("#lmsg").textContent="Reading "+file.name+" (large files can take several seconds)…";
+  const reader=new FileReader();
+  reader.onload=e=>{
+    try{
+      const wb=XLSX.read(new Uint8Array(e.target.result),{type:"array",cellDates:false});
+      // pick first sheet that parses
+      let res=null, lastErr=null;
+      for(const sn of wb.SheetNames){
+        try{ res=buildRows(XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:null})); break; }catch(err){ lastErr=err; }
+      }
+      if(!res) throw lastErr||new Error("No usable sheet");
+      loadData(res.rows,res.title,file.name); document.body.classList.add("loaded");
+      const nd=new Set(res.rows.map(r=>r.date).filter(Boolean)).size;
+      $("#lmsg").className=""; $("#lmsg").textContent=`${file.name} · ${fmt(res.rows.length)} classes · ${nd} date(s) found · ${new Set(res.rows.map(r=>r.center)).size} centers`;
+      toast(`Loaded ${fmt(res.rows.length)} rows from ${file.name}`);
+    }catch(err){
+      document.body.classList.remove("loaded"); $("#lmsg").className="err"; $("#lmsg").textContent="Could not read this file: "+err.message;
+      if(!ROWS.length) showEmpty(); toast("Could not read file");
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+/* ---------------- Filtering ---------------- */
+function inDate(r){
+  const cr=centerRange[r.center]||{};
+  const f=cr.from||gFrom, t=cr.to||gTo;
+  if(!r.date) return !(cr.from||cr.to);
+  if(f && r.date<f) return false;
+  if(t && r.date>t) return false;
+  return true;
+}
+function passes(r,skip){
+  for(const k in FILTERS){ if(k===skip) continue; const s=FILTERS[k]; if(s.size && !s.has(r[k])) return false; }
+  return inDate(r);
+}
+function refresh(){
+  FILTERED=ROWS.filter(r=>passes(r));
+  Object.values(MS).forEach(m=>m.sync());
+  renderChips(); renderKPIs(); updateCdrCounts(); renderCharts(); renderTable();
+}
+
+/* ---------------- Multi-select ---------------- */
+const MS={};
+document.querySelectorAll(".ms").forEach(el=>{
+  const key=el.dataset.key;
+  el.innerHTML=`<button class="ms-btn" type="button">All</button>
+    <div class="ms-pop"><div class="ms-search"><input type="search" placeholder="Search…"></div>
+    <div class="ms-tools"><button class="btn small" data-a="all">Select shown</button><button class="btn small" data-a="none">Clear</button><button class="btn small" data-a="only">Hide 0-count</button></div>
+    <div class="ms-list"></div></div>`;
+  const btn=el.querySelector(".ms-btn"), inp=el.querySelector("input"), list=el.querySelector(".ms-list");
+  let hideZero=true, opts=[];
+  function compute(){
+    const counts=new Map();
+    for(const r of ROWS){ if(!counts.has(r[key])) counts.set(r[key],0); }
+    for(const r of ROWS){ if(passes(r,key)) counts.set(r[key],counts.get(r[key])+1); }
+    opts=[...counts.entries()];
+    if(key==="status") opts.sort((a,b)=>statusOrd(a[0])-statusOrd(b[0])||a[0].localeCompare(b[0]));
+    else opts.sort((a,b)=>a[0].localeCompare(b[0],undefined,{numeric:true}));
+  }
+  function drawList(){
+    const q=inp.value.trim().toLowerCase(), sel=FILTERS[key];
+    const shown=opts.filter(([v,c])=>(!q||v.toLowerCase().includes(q)) && (!hideZero||c>0||sel.has(v)));
+    list.innerHTML = shown.length? shown.map(([v,c])=>`<label class="ms-item${c?"":" zero"}"><input type="checkbox" value="${esc(v)}"${sel.has(v)?" checked":""}>${key==="status"?`<span class="dot" style="background:${statusColor(v)}"></span>`:""}<span class="lbl" title="${esc(v)}">${esc(v)}</span><span class="cnt num">${fmt(c)}</span></label>`).join("") : `<div class="ms-item muted">No matches</div>`;
+    el._shown=shown.map(x=>x[0]);
+    el.querySelector('[data-a="only"]').textContent = hideZero? "Show 0-count":"Hide 0-count";
+  }
+  function label(){
+    const s=FILTERS[key];
+    btn.textContent = !s.size? "All" : s.size===1? [...s][0] : `${s.size} selected`;
+    btn.title = s.size? [...s].join(", ") : "All";
+    btn.classList.toggle("active",s.size>0);
+  }
+  btn.addEventListener("click",e=>{ e.stopPropagation(); const open=!el.classList.contains("open"); document.querySelectorAll(".ms.open").forEach(x=>x.classList.remove("open")); if(open){ el.classList.add("open"); compute(); drawList(); inp.focus(); } });
+  el.querySelector(".ms-pop").addEventListener("click",e=>e.stopPropagation());
+  inp.addEventListener("input",drawList);
+  list.addEventListener("change",e=>{ const v=e.target.value; if(e.target.checked) FILTERS[key].add(v); else FILTERS[key].delete(v); label(); refresh(); compute(); drawList(); });
+  el.querySelector(".ms-tools").addEventListener("click",e=>{
+    const a=e.target.dataset.a; if(!a) return;
+    if(a==="all"){ el._shown.forEach(v=>FILTERS[key].add(v)); }
+    else if(a==="none"){ FILTERS[key].clear(); }
+    else if(a==="only"){ hideZero=!hideZero; drawList(); return; }
+    label(); refresh(); compute(); drawList();
+  });
+  MS[key]={sync(){ label(); if(el.classList.contains("open")){compute();drawList();} }};
+});
+document.addEventListener("click",()=>document.querySelectorAll(".ms.open").forEach(x=>x.classList.remove("open")));
+document.addEventListener("keydown",e=>{ if(e.key==="Escape") document.querySelectorAll(".ms.open").forEach(x=>x.classList.remove("open")); });
+
+function renderChips(){
+  const out=[];
+  for(const k in FILTERS) for(const v of FILTERS[k]) out.push(`<span class="chip"><b>${FILTER_LABEL[k]}:</b> ${esc(v)}<button data-k="${k}" data-v="${esc(v)}" aria-label="Remove">×</button></span>`);
+  const ds=ROWS.map(r=>r.date).filter(Boolean).sort();
+  if(gFrom!==ds[0]||gTo!==ds[ds.length-1]) out.push(`<span class="chip"><b>Dates:</b> ${dLabel(gFrom)} – ${dLabel(gTo)}<button data-k="__date" aria-label="Remove">×</button></span>`);
+  for(const c in centerRange){ const cr=centerRange[c]; if(cr.from||cr.to) out.push(`<span class="chip"><b>${esc(c)}:</b> ${cr.from?dLabel(cr.from):"…"} – ${cr.to?dLabel(cr.to):"…"}<button data-k="__cr" data-v="${esc(c)}" aria-label="Remove">×</button></span>`); }
+  $("#chips").innerHTML=out.join("");
+  $("#chips").style.display=out.length?"":"none";
+}
+$("#chips").addEventListener("click",e=>{
+  const b=e.target.closest("button"); if(!b) return;
+  const k=b.dataset.k, v=b.dataset.v;
+  if(k==="__date"){ const ds=ROWS.map(r=>r.date).filter(Boolean).sort(); gFrom=ds[0]; gTo=ds[ds.length-1]; $("#gFrom").value=gFrom; $("#gTo").value=gTo; }
+  else if(k==="__cr"){ delete centerRange[v]; buildCdrTable(); }
+  else FILTERS[k].delete(v);
+  refresh();
+});
+$("#gFrom").addEventListener("change",e=>{ gFrom=e.target.value; if(gTo&&gFrom>gTo){gTo=gFrom;$("#gTo").value=gTo;} refresh(); });
+$("#gTo").addEventListener("change",e=>{ gTo=e.target.value; if(gFrom&&gTo<gFrom){gFrom=gTo;$("#gFrom").value=gFrom;} refresh(); });
+$("#resetBtn").addEventListener("click",()=>{ for(const k in FILTERS) FILTERS[k].clear(); for(const k in centerRange) delete centerRange[k]; const ds=ROWS.map(r=>r.date).filter(Boolean).sort(); gFrom=ds[0]||""; gTo=ds[ds.length-1]||""; $("#gFrom").value=gFrom; $("#gTo").value=gTo; buildCdrTable(); refresh(); });
+
+/* ---------------- Center date ranges ---------------- */
+function buildCdrTable(){
+  // "Selected data": rows that pass the Center/Batch/Subject/Teacher/Status filters (dates are controlled here)
+  const info=new Map();
+  for(const r of ROWS){
+    let ok=true; for(const k in FILTERS){ const s=FILTERS[k]; if(s.size && !s.has(r[k])){ok=false;break;} }
+    if(!ok) continue;
+    let o=info.get(r.center); if(!o){o={min:"",max:"",days:new Set(),n:0};info.set(r.center,o);}
+    o.n++; if(r.date){ if(!o.min||r.date<o.min)o.min=r.date; if(!o.max||r.date>o.max)o.max=r.date; o.days.add(r.date);}
+  }
+  const inRep=new Map(); for(const r of FILTERED) inRep.set(r.center,(inRep.get(r.center)||0)+1);
+  const names=[...info.keys()].sort();
+  const nCustom=names.filter(c=>centerRange[c]).length;
+  $("#cdrHint").textContent = names.length
+    ? `${names.length} center${names.length>1?"s":""} in the current selection${nCustom?` · ${nCustom} with a custom window`:""}. Pick Apply from / Apply to to use a different window for one center; others follow the global From / To.`
+    : "No centers match the current filters.";
+  $("#cdrClear").disabled = !Object.keys(centerRange).length;
+  let h=`<thead><tr><th>Center</th><th>Data from</th><th>Data to</th><th class="r">Class days</th><th class="r">Classes selected</th><th>Apply from</th><th>Apply to</th><th>Window</th><th class="r">Classes in report</th></tr></thead><tbody>`;
+  if(!names.length) h+=`<tr><td colspan="9" class="empty">No centers match the current filters.</td></tr>`;
+  for(const c of names){
+    const o=info.get(c), cr=centerRange[c]||{};
+    const effFrom=cr.from || (gFrom&&gFrom>o.min?gFrom:o.min);
+    const effTo=cr.to || (gTo&&gTo<o.max?gTo:o.max);
+    const custom=!!(cr.from||cr.to);
+    h+=`<tr${custom?' class="cdr-custom"':""}><td>${esc(c)}</td><td class="num">${dLabel(o.min)}</td><td class="num">${dLabel(o.max)}</td><td class="r num">${o.days.size}</td><td class="r num">${fmt(o.n)}</td>
+      <td><input type="date" class="dctl${cr.from?" set":""}" aria-label="Apply from for ${esc(c)}" data-c="${esc(c)}" data-f="from" value="${effFrom}" min="${o.min}" max="${cr.to||o.max}"></td>
+      <td><input type="date" class="dctl${cr.to?" set":""}" aria-label="Apply to for ${esc(c)}" data-c="${esc(c)}" data-f="to" value="${effTo}" min="${cr.from||o.min}" max="${o.max}"></td>
+      <td>${custom?`<span class="pill" style="--pc:var(--accent)"><span class="dot"></span>Custom</span> <button class="btn small cdr-reset" data-reset="${esc(c)}" title="Use the global From / To for this center">Reset</button>`:`<span class="muted">Global</span>`}</td>
+      <td class="r num">${fmt(inRep.get(c)||0)}</td></tr>`;
+  }
+  $("#cdrTbl").innerHTML=h+"</tbody>";
+}
+function updateCdrCounts(){ buildCdrTable(); }
+$("#cdrTbl").addEventListener("change",e=>{
+  const i=e.target; if(!i.dataset||!i.dataset.c) return;
+  const c=i.dataset.c, f=i.dataset.f; centerRange[c]=centerRange[c]||{};
+  if(i.value) centerRange[c][f]=i.value; else delete centerRange[c][f];
+  const cr=centerRange[c]; if(cr.from&&cr.to&&cr.from>cr.to){ if(f==="from") cr.to=cr.from; else cr.from=cr.to; }
+  if(!cr.from&&!cr.to) delete centerRange[c];
+  refresh();
+});
+$("#cdrTbl").addEventListener("click",e=>{ const b=e.target.closest("[data-reset]"); if(!b) return; delete centerRange[b.dataset.reset]; refresh(); });
+$("#cdrClear").addEventListener("click",()=>{ for(const k in centerRange) delete centerRange[k]; refresh(); });
+
+/* ---------------- Aggregation ---------------- */
+function agg(rows,keyFn){
+  const m=new Map();
+  for(const r of rows){ const k=keyFn(r); let o=m.get(k); if(!o){o={key:k,total:0,st:{},attPending:0,batches:new Set(),teachers:new Set(),subjects:new Set(),centers:new Set(),days:new Set()};m.set(k,o);}
+    o.total++; o.st[r.status]=(o.st[r.status]||0)+1; if(/pending|not/i.test(r.attendance)) o.attPending++;
+    o.batches.add(r.batch); o.teachers.add(r.teacher); o.subjects.add(r.subject); o.centers.add(r.center); if(r.date) o.days.add(r.date);
+  }
+  for(const o of m.values()){ o.complete=o.st["Complete"]||0; o.pct=o.total?o.complete/o.total:0; o.notDone=o.total-o.complete; }
+  return [...m.values()];
+}
+function sortAgg(arr,mode){
+  if(mode==="pct") return arr.sort((a,b)=>a.pct-b.pct||b.total-a.total);
+  if(mode==="pending") return arr.sort((a,b)=>b.notDone-a.notDone||b.total-a.total);
+  if(mode==="name") return arr.sort((a,b)=>String(a.key).localeCompare(String(b.key)));
+  return arr.sort((a,b)=>b.total-a.total||String(a.key).localeCompare(String(b.key)));
+}
+
+/* ---------------- KPIs ---------------- */
+function renderKPIs(){
+  const F=FILTERED, tot=F.length, st={}; F.forEach(r=>st[r.status]=(st[r.status]||0)+1);
+  const comp=st["Complete"]||0;
+  const uniq=k=>new Set(F.map(r=>r[k])).size;
+  const attP=F.filter(r=>/pending|not/i.test(r.attendance)).length;
+  const w=(a,b)=>b?(a/b*100).toFixed(1):0;
+  let h=`<div class="kpi hero"><div class="k">Completion rate</div><div class="v num">${pctTxt(comp,tot)}</div><div class="s"><span class="num">${fmt(comp)}</span> of <span class="num">${fmt(tot)}</span> classes complete</div><div class="meter"><i style="width:${w(comp,tot)}%"></i></div></div>
+  <div class="kpi"><div class="k">Classes scheduled</div><div class="v num">${fmt(tot)}</div><div class="s">${uniq("center")} centers · ${uniq("batch")} batches</div></div>`;
+  STATUSES.filter(s=>s!=="Complete").forEach(s=>{ const c=statusColor(s); h+=`<div class="kpi" style="--kc:${c}"><div class="k"><span class="dot" style="background:${c}"></span>${esc(s)}</div><div class="v num">${fmt(st[s]||0)}</div><div class="s">${pctTxt(st[s]||0,tot)} of classes</div><div class="meter"><i style="width:${w(st[s]||0,tot)}%"></i></div></div>`; });
+  h+=`<div class="kpi"><div class="k">Faculty &amp; subjects</div><div class="v num">${uniq("teacher")} · ${uniq("subject")}</div><div class="s">Attendance pending: <span class="num">${fmt(attP)}</span></div></div>`;
+  $("#kpis").innerHTML=h;
+}
+function renderLegend(){
+  $("#statusLegend").innerHTML=STATUSES.map(s=>`<span><i style="background:${statusColor(s)}"></i>${esc(s)}</span>`).join("");
+}
+
+/* ---------------- Charts ---------------- */
+function cssv(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim();}
+function stackedBar(id,boxId,items,opts={}){
+  const horiz=opts.horizontal!==false;
+  const labels=items.map(o=>o.key);
+  const ds=STATUSES.map(s=>({label:s,data:items.map(o=>o.st[s]||0),backgroundColor:statusColor(s),borderColor:cssv("--surface"),borderWidth:horiz?{right:2}:{top:2},borderSkipped:false,borderRadius:2,maxBarThickness:20,barPercentage:.8,categoryPercentage:.85}));
+  const box=document.getElementById(boxId);
+  if(horiz){ const h=Math.max(120,labels.length*24+50); box.style.height=h+"px"; }
+  if(charts[id]) charts[id].destroy();
+  if(!items.length){ box.style.height="80px"; }
+  const grid=cssv("--grid"), t2=cssv("--text-2");
+  charts[id]=new Chart(document.getElementById(id),{
+    type:"bar",
+    data:{labels,datasets:ds},
+    options:{
+      indexAxis:horiz?"y":"x", responsive:true, maintainAspectRatio:false, animation:{duration:250},
+      interaction:{mode:"index",intersect:false,axis:horiz?"y":"x"},
+      scales:{
+        x:{stacked:true,grid:{color:horiz?grid:"transparent",drawTicks:false},border:{display:false},ticks:{color:t2,font:{family:"IBM Plex Mono",size:11},maxRotation:0,autoSkip:true,padding:6}},
+        y:{stacked:true,grid:{color:horiz?"transparent":grid,drawTicks:false},border:{display:false},ticks:{color:t2,font:{family:"IBM Plex Sans",size:11},autoSkip:false,padding:6,callback:function(v){const l=this.getLabelForValue(v);return horiz&&l.length>34?l.slice(0,33)+"…":l;}}}
+      },
+      plugins:{
+        legend:{display:false},
+        tooltip:{backgroundColor:"#ffffff",cornerRadius:8,caretSize:5,titleColor:cssv("--text"),bodyColor:cssv("--text-2"),footerColor:cssv("--text"),borderColor:cssv("--border-strong"),borderWidth:1,padding:10,boxPadding:4,usePointStyle:true,
+          titleFont:{family:"IBM Plex Sans",weight:"600"},bodyFont:{family:"IBM Plex Sans"},footerFont:{family:"IBM Plex Sans",weight:"600"},
+          filter:i=>i.raw>0,
+          callbacks:{
+            title:c=>{const o=items[c[0].dataIndex]; return o.key+(opts.sub?" — "+opts.sub(o):"");},
+            label:c=>` ${c.dataset.label}: ${fmt(c.raw)}`,
+            footer:c=>{const o=items[c[0].dataIndex]; return `Total ${fmt(o.total)} · Completion ${pctTxt(o.complete,o.total)}`;}
+          }}
+      },
+      onClick:opts.onClick? (e,el)=>{ if(el.length) opts.onClick(items[el[0].index]); } : undefined,
+      onHover:opts.onClick? (e,el)=>{ e.native.target.style.cursor=el.length?"pointer":"default"; } : undefined
+    }
+  });
+}
+function toggleFilter(k,v){ if(FILTERS[k].has(v)) FILTERS[k].delete(v); else FILTERS[k].add(v); refresh(); }
+function renderCharts(){
+  const F=FILTERED;
+  stackedBar("cCenter","cCenterBox",sortAgg(agg(F,r=>r.center),$("#centerSort").value),{onClick:o=>toggleFilter("center",o.key)});
+  const b=sortAgg(agg(F,r=>r.batch),$("#batchSort").value); const bt=+$("#batchTop").value;
+  const bShow=bt? b.slice(0,bt):b;
+  $("#batchHint").textContent=`Showing ${bShow.length} of ${b.length} batches. Click a bar to filter by that batch.`;
+  stackedBar("cBatch","cBatchBox",bShow,{sub:o=>[...o.centers].join(", "),onClick:o=>toggleFilter("batch",o.key)});
+  stackedBar("cSubj","cSubjBox",sortAgg(agg(F,r=>r.subject),$("#subjSort").value),{onClick:o=>toggleFilter("subject",o.key)});
+  const t=sortAgg(agg(F,r=>r.teacher),$("#teachSort").value); const tt=+$("#teachTop").value;
+  const tShow=tt?t.slice(0,tt):t;
+  $("#teachHint").textContent=`Showing ${tShow.length} of ${t.length} teachers.`;
+  stackedBar("cTeach","cTeachBox",tShow,{sub:o=>o.centers.size+" center"+(o.centers.size>1?"s":""),onClick:o=>toggleFilter("teacher",o.key)});
+  const d=agg(F.filter(r=>r.date),r=>r.date).sort((a,b)=>a.key<b.key?-1:1);
+  d.forEach(o=>{o._k=o.key; o.key=dLabel(o.key).slice(0,6);});
+  stackedBar("cDay","cDayBox",d,{horizontal:false,sub:o=>{const dt=new Date(o._k+"T00:00:00");return ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][dt.getDay()];}});
+}
+["centerSort","batchSort","batchTop","subjSort","teachSort","teachTop"].forEach(id=>$("#"+id).addEventListener("change",renderCharts));
+
+/* ---------------- Tables ---------------- */
+let TAB="center", SORT={k:"total",d:-1}, PAGE=0; const PER=100;
+function pctCell(a,b){ const p=b?a/b:0; const cls=!b?"":p>=.9?"good":p>=.75?"mid":"low"; return `<span class="pct ${cls}"><span class="num">${pctTxt(a,b)}</span><span class="bar"><i style="width:${(p*100).toFixed(1)}%"></i></span></span>`; }
+function statusCols(){ return STATUSES.map(s=>({k:"st:"+s,h:s,r:true,num:true,get:o=>o.st[s]||0})); }
+function tableDef(){
+  const F=FILTERED;
+  const base=[{k:"total",h:"Classes",r:true,num:true,get:o=>o.total}, ...statusCols(), {k:"pct",h:"Completion %",r:true,num:true,get:o=>o.pct,html:o=>pctCell(o.complete,o.total)}, {k:"att",h:"Attendance pending",r:true,num:true,get:o=>o.attPending}];
+  if(TAB==="center"){ return {rows:agg(F,r=>r.center), cols:[{k:"key",h:"Center",get:o=>o.key},{k:"nb",h:"Batches",r:true,num:true,get:o=>o.batches.size},{k:"nt",h:"Teachers",r:true,num:true,get:o=>o.teachers.size},{k:"nd",h:"Class days",r:true,num:true,get:o=>o.days.size},...base]}; }
+  if(TAB==="batch"){ const a=agg(F,r=>r.center+"\u0001"+r.batch); a.forEach(o=>{[o.c,o.b]=o.key.split("\u0001");}); return {rows:a, cols:[{k:"b",h:"Batch",get:o=>o.b},{k:"c",h:"Center",get:o=>o.c},{k:"ns",h:"Subjects",r:true,num:true,get:o=>o.subjects.size},{k:"nt",h:"Teachers",r:true,num:true,get:o=>o.teachers.size},...base]}; }
+  if(TAB==="subject"){ return {rows:agg(F,r=>r.subject), cols:[{k:"key",h:"Subject",get:o=>o.key},{k:"nc",h:"Centers",r:true,num:true,get:o=>o.centers.size},{k:"nb",h:"Batches",r:true,num:true,get:o=>o.batches.size},{k:"nt",h:"Teachers",r:true,num:true,get:o=>o.teachers.size},...base]}; }
+  if(TAB==="teacher"){ return {rows:agg(F,r=>r.teacher), cols:[{k:"key",h:"Teacher",get:o=>o.key},{k:"cs",h:"Centers",get:o=>[...o.centers].sort().join(", ")},{k:"nb",h:"Batches",r:true,num:true,get:o=>o.batches.size},{k:"ss",h:"Subjects",get:o=>[...o.subjects].sort().join(", ")},...base]}; }
+  if(TAB==="tree"){ const a=agg(F,r=>[r.center,r.batch,r.subject,r.teacher].join("\u0001")); a.forEach(o=>{[o.c,o.b,o.s,o.t]=o.key.split("\u0001");});
+    return {rows:a, tree:true, cols:[{k:"c",h:"Center",get:o=>o.c},{k:"b",h:"Batch",get:o=>o.b},{k:"s",h:"Subject",get:o=>o.s},{k:"t",h:"Teacher",get:o=>o.t},...base]}; }
+  // records
+  return {rows:F.map(r=>({...r,key:r.date})), records:true, cols:[
+    {k:"date",h:"Class date",get:o=>o.date,html:o=>`<span class="num">${dLabel(o.date)}</span>`},{k:"slot",h:"Slot",get:o=>o.slot,html:o=>`<span class="num">${esc(o.slot.replace("||","–"))}</span>`},{k:"center",h:"Center",get:o=>o.center},{k:"course",h:"Course",get:o=>o.course},{k:"batch",h:"Batch",get:o=>o.batch},{k:"subject",h:"Subject",get:o=>o.subject},{k:"module",h:"Module",get:o=>o.module},{k:"topic",h:"Topic",get:o=>o.topic,wrap:true},{k:"teacher",h:"Teacher",get:o=>o.teacher},{k:"room",h:"Room",get:o=>o.room},
+    {k:"status",h:"Status",get:o=>o.status,html:o=>`<span class="pill" style="--pc:${statusColor(o.status)}"><span class="dot"></span>${esc(o.status)}</span>`},{k:"attendance",h:"Attendance",get:o=>o.attendance,html:o=>esc(o.attendance.replace(/_/g," "))}]};
+}
+function renderTable(){
+  const def=tableDef(); let rows=def.rows;
+  const q=$("#tblSearch").value.trim().toLowerCase();
+  if(q) rows=rows.filter(o=>def.cols.some(c=>!c.num && String(c.get(o)).toLowerCase().includes(q)));
+  const col=def.cols.find(c=>c.k===SORT.k)||def.cols[0];
+  if(def.tree && SORT.k==="__tree"){ rows.sort((a,b)=>a.c.localeCompare(b.c)||a.b.localeCompare(b.b,undefined,{numeric:true})||a.s.localeCompare(b.s)||a.t.localeCompare(b.t)); }
+  else rows.sort((a,b)=>{ const x=col.get(a), y=col.get(b); return (typeof x==="number"? x-y : String(x).localeCompare(String(y),undefined,{numeric:true}))*SORT.d; });
+  const pages=Math.max(1,Math.ceil(rows.length/PER)); if(PAGE>=pages) PAGE=pages-1;
+  const slice=rows.slice(PAGE*PER,PAGE*PER+PER);
+  let h="<thead><tr>"+def.cols.map(c=>`<th class="${c.r?"r":""}" data-k="${c.k}">${esc(c.h)}${SORT.k===c.k?`<span class="arr">${SORT.d<0?"▼":"▲"}</span>`:""}</th>`).join("")+"</tr></thead><tbody>";
+  if(!slice.length) h+=`<tr><td colspan="${def.cols.length}" class="empty">No classes match the current filters.</td></tr>`;
+  let prev=null;
+  for(const o of slice){
+    if(def.tree && SORT.k==="__tree"){
+      const cells=def.cols.map((c,i)=>{ let v=c.get(o); if(i<4 && prev && def.cols.slice(0,i+1).every(cc=>cc.get(prev)===cc.get(o))) v=""; return `<td class="${c.r?"r":""}">${c.html?c.html(o):(c.num?`<span class="num">${fmt(v)}</span>`:esc(v))}</td>`; });
+      h+=`<tr>${cells.join("")}</tr>`; prev=o; continue;
+    }
+    h+="<tr>"+def.cols.map(c=>{ const v=c.get(o); return `<td class="${c.r?"r ":""}${c.wrap?"wrap":""}">${c.html?c.html(o):(c.num?`<span class="num">${fmt(v)}</span>`:esc(v))}</td>`; }).join("")+"</tr>";
+  }
+  // totals row for summary tabs
+  if(!def.records && rows.length){
+    const tot={total:0,st:{},attPending:0}; rows.forEach(o=>{tot.total+=o.total;tot.attPending+=o.attPending;for(const s in o.st) tot.st[s]=(tot.st[s]||0)+o.st[s];});
+    tot.complete=tot.st["Complete"]||0;
+    h+="<tr class='grp'>"+def.cols.map((c,i)=>{ if(i===0) return `<td>Total (${fmt(rows.length)} rows)</td>`; if(c.k==="total") return `<td class="r num">${fmt(tot.total)}</td>`; if(c.k.startsWith("st:")) return `<td class="r num">${fmt(tot.st[c.k.slice(3)]||0)}</td>`; if(c.k==="pct") return `<td class="r">${pctCell(tot.complete,tot.total)}</td>`; if(c.k==="att") return `<td class="r num">${fmt(tot.attPending)}</td>`; return "<td></td>"; }).join("")+"</tr>";
+  }
+  $("#tbl").innerHTML=h+"</tbody>";
+  $("#tblCount").textContent=`${fmt(rows.length)} ${def.records?"classes":"rows"}`;
+  $("#pager").innerHTML= pages>1? `<button class="btn small" data-p="-1"${PAGE?"":" disabled"}>‹ Prev</button><span>Page ${PAGE+1} of ${pages}</span><button class="btn small" data-p="1"${PAGE<pages-1?"":" disabled"}>Next ›</button>` : "";
+}
+$("#tbl").addEventListener("click",e=>{ const th=e.target.closest("th"); if(!th) return; const k=th.dataset.k; if(SORT.k===k) SORT.d*=-1; else SORT={k,d:/^(key|b|c|s|t|cs|ss|date|slot|center|course|batch|subject|module|topic|teacher|room|status|attendance)$/.test(k)?1:-1}; renderTable(); });
+$("#pager").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; PAGE+=+b.dataset.p; renderTable(); });
+$("#tabs").addEventListener("click",e=>{ const b=e.target.closest(".tab"); if(!b) return; document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t===b)); TAB=b.dataset.t; PAGE=0; $("#tblSearch").value=""; SORT= TAB==="tree"?{k:"__tree",d:1}: TAB==="records"?{k:"date",d:1}:{k:"total",d:-1}; renderTable(); });
+$("#tblSearch").addEventListener("input",()=>{PAGE=0;renderTable();});
+
+/* ---------------- Upload & drop ---------------- */
+$("#fileIn").addEventListener("change",e=>{ const f=e.target.files[0]; if(f) readFile(f); });
+$("#upl").addEventListener("click",()=>{ $("#fileIn").value=""; $("#fileIn").click(); });
+["dragenter","dragover"].forEach(ev=>document.addEventListener(ev,e=>{e.preventDefault();$("#up").classList.add("drag");}));
+["dragleave","drop"].forEach(ev=>document.addEventListener(ev,e=>{e.preventDefault();$("#up").classList.remove("drag");}));
+function setRange(f,t){ gFrom=f; gTo=t; $("#gFrom").value=gFrom; $("#gTo").value=gTo; refresh(); }
+$("#dlast").addEventListener("click",()=>{ const ds=ROWS.map(r=>r.date).filter(Boolean).sort(); if(ds.length) setRange(ds[ds.length-1],ds[ds.length-1]); });
+$("#dall").addEventListener("click",()=>{ const ds=ROWS.map(r=>r.date).filter(Boolean).sort(); if(ds.length) setRange(ds[0],ds[ds.length-1]); });
+document.addEventListener("drop",e=>{ const f=e.dataTransfer&&e.dataTransfer.files[0]; if(f) readFile(f); });
+
+/* ---------------- Print ---------------- */
+$("#printBtn").addEventListener("click",()=>window.print());
+
+
+/* ---------------- Boot ---------------- */
+function showEmpty(){ document.body.classList.add("nodata"); $("#report").style.display="none"; $("#printBtn").disabled=true; }
+function boot(){ if(typeof XLSX==="undefined"||typeof Chart==="undefined"){ setTimeout(boot,100); return; } showEmpty(); }
+boot();
+})();
+</script>
+</body>
+</html>
